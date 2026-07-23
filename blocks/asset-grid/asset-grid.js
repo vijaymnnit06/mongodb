@@ -7,31 +7,60 @@ const FILE_ICON = {
   png: '#4a90d9',
   jpg: '#7b61ff',
   jpeg: '#7b61ff',
+  avif: '#4a90d9',
 };
 
+const DOC_TYPES = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
+
 /**
- * Derives a preview/thumbnail URL from a Dynamic Media OpenAPI delivery URL.
- * Images get a web-optimized rendition; documents get a first-page preview rendition.
+ * Normalizes a spreadsheet row (columns `URL` + `Category`) into an asset.
+ * Title and file type are derived from the Dynamic Media OpenAPI URL — the true
+ * original name/extension come from the `assetName` query param when present
+ * (rendition URLs), otherwise from the last path segment.
  */
-function deriveThumbnail(assetUrl, type) {
+function parseAsset(row) {
+  const url = (row.URL || row.url || '').trim();
+  const category = (row.Category || row.category || 'Uncategorized').trim();
+  let name = '';
   try {
-    const url = new URL(assetUrl);
-    // rendition path drops the "/original" segment: /original/as/name.ext -> /as/name.ext
-    url.pathname = url.pathname.replace('/original/as/', '/as/');
-    const isDoc = ['pdf', 'doc', 'docx', 'ppt', 'pptx'].includes(type);
-    if (isDoc) {
-      // request a raster preview of the first page
-      url.pathname = url.pathname.replace(/\.[^./]+$/, '.png');
-    }
-    url.searchParams.set('width', '350');
-    url.searchParams.set('preferwebp', 'true');
-    return url.toString();
+    const u = new URL(url);
+    name = u.searchParams.get('assetName') || decodeURIComponent(u.pathname.split('/').pop() || '');
   } catch (e) {
-    return '';
+    name = url.split('/').pop() || '';
+  }
+  const dot = name.lastIndexOf('.');
+  const title = dot > 0 ? name.slice(0, dot) : name;
+  const type = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  return {
+    url, category, title, type, fileName: name,
+  };
+}
+
+/**
+ * Derives a thumbnail rendition URL from a Dynamic Media OpenAPI delivery URL.
+ * SVGs render directly; documents get a raster first-page rendition; other
+ * images get a width-constrained rendition off the delivery endpoint.
+ */
+function deriveThumbnail(asset) {
+  const { url, type } = asset;
+  try {
+    const u = new URL(url);
+    if (type === 'svg') return url;
+    if (DOC_TYPES.includes(type)) {
+      u.pathname = u.pathname.replace('/original/as/', '/as/').replace(/\.[^./]+$/i, '.png');
+      u.searchParams.delete('assetName');
+      u.searchParams.set('width', '400');
+      u.searchParams.set('quality', '80');
+      return u.toString();
+    }
+    u.searchParams.set('width', '400');
+    return u.toString();
+  } catch (e) {
+    return url;
   }
 }
 
-/** Placeholder tile shown when a preview cannot be loaded (e.g. unresolved DM asset). */
+/** File-type placeholder tile shown while/if a rendition cannot be loaded. */
 function placeholder(type) {
   const color = FILE_ICON[type] || '#4a4a4a';
   const label = (type || 'file').toUpperCase();
@@ -47,31 +76,31 @@ function buildCard(asset) {
   const li = document.createElement('li');
   li.className = 'asset-card';
   li.dataset.category = asset.category;
-  li.dataset.search = `${asset.title} ${asset.tags || ''} ${asset.category}`.toLowerCase();
 
-  const thumbUrl = deriveThumbnail(asset.assetUrl, asset.type);
+  const thumbUrl = deriveThumbnail(asset);
   const fallback = placeholder(asset.type);
 
   const download = document.createElement('a');
   download.className = 'asset-card-link';
-  download.href = asset.assetUrl;
-  download.setAttribute('download', '');
+  download.href = asset.url;
+  download.setAttribute('download', asset.fileName || '');
   download.setAttribute('aria-label', `Download ${asset.title}`);
 
   const thumb = document.createElement('div');
   thumb.className = 'asset-card-thumbnail';
+  const picture = document.createElement('picture');
   const img = document.createElement('img');
   img.loading = 'lazy';
   img.alt = asset.title;
-  // show the file-type placeholder first, then upgrade to the real DM OpenAPI
-  // rendition only once it has successfully loaded (unresolved URLs keep the placeholder)
-  img.src = fallback;
-  if (thumbUrl) {
-    const real = new Image();
-    real.addEventListener('load', () => { img.src = thumbUrl; }, { once: true });
-    real.src = thumbUrl;
-  }
-  thumb.append(img);
+  img.src = thumbUrl || fallback;
+  img.addEventListener('error', () => {
+    if (img.src !== fallback) {
+      img.removeAttribute('srcset');
+      img.src = fallback;
+    }
+  }, { once: true });
+  picture.append(img);
+  thumb.append(picture);
 
   const footer = document.createElement('div');
   footer.className = 'asset-card-footer';
@@ -106,7 +135,7 @@ function render(block, assets, state) {
   const matches = (asset) => {
     if (category && category !== 'All' && asset.category !== category) return false;
     if (!terms.length) return true;
-    const haystack = `${asset.title} ${asset.tags || ''} ${asset.category}`.toLowerCase();
+    const haystack = `${asset.title} ${asset.category}`.toLowerCase();
     if (state.match === 'all') return terms.every((t) => haystack.includes(t));
     if (state.match === 'exact') return haystack.includes(term);
     return terms.some((t) => haystack.includes(t)); // any
@@ -156,7 +185,16 @@ export default async function decorate(block) {
   try {
     const resp = await fetch(sheetPath);
     const json = await resp.json();
-    assets = json.data || [];
+    // DA/EDS sheets serve either a single sheet ({ data: [...] }) or a
+    // multi-sheet workbook ({ ':names': ['assets'], assets: { data: [...] } }).
+    let rows = [];
+    if (Array.isArray(json.data)) {
+      rows = json.data;
+    } else if (Array.isArray(json[':names'])) {
+      const name = json[':names'].includes('assets') ? 'assets' : json[':names'][0];
+      rows = json[name]?.data || [];
+    }
+    assets = rows.map(parseAsset).filter((a) => a.url);
   } catch (e) {
     block.innerHTML = '<p class="asset-grid-empty">Unable to load assets.</p>';
     return;
