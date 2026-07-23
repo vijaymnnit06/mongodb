@@ -1,5 +1,6 @@
 const FILTER_EVENT = 'pk-filter-change';
 const LOADED_EVENT = 'pk-assets-loaded';
+const SELECTION_EVENT = 'pk-selection-change';
 
 const FILE_ICON = {
   pdf: '#e5484d',
@@ -72,10 +73,12 @@ function placeholder(type) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-function buildCard(asset) {
+function buildCard(asset, ctx) {
   const li = document.createElement('li');
   li.className = 'asset-card';
   li.dataset.category = asset.category;
+  const selected = ctx.selected.has(asset.url);
+  if (selected) li.classList.add('is-selected');
 
   const thumbUrl = deriveThumbnail(asset);
   const fallback = placeholder(asset.type);
@@ -88,6 +91,18 @@ function buildCard(asset) {
 
   const thumb = document.createElement('div');
   thumb.className = 'asset-card-thumbnail';
+
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.className = 'asset-card-select';
+  checkbox.checked = selected;
+  checkbox.setAttribute('aria-label', `Select ${asset.title}`);
+  checkbox.addEventListener('click', (e) => e.stopPropagation());
+  checkbox.addEventListener('change', () => {
+    ctx.toggle(asset, checkbox.checked);
+    li.classList.toggle('is-selected', checkbox.checked);
+  });
+
   const picture = document.createElement('picture');
   const img = document.createElement('img');
   img.loading = 'lazy';
@@ -100,7 +115,7 @@ function buildCard(asset) {
     }
   }, { once: true });
   picture.append(img);
-  thumb.append(picture);
+  thumb.append(checkbox, picture);
 
   const footer = document.createElement('div');
   footer.className = 'asset-card-footer';
@@ -127,21 +142,21 @@ function groupByCategory(assets) {
   return groups;
 }
 
-function render(block, assets, state) {
-  const { category, search } = state;
-  const term = search.trim().toLowerCase();
+function buildMatcher(state) {
+  const term = state.search.trim().toLowerCase();
   const terms = term ? term.split(/\s+/) : [];
-
-  const matches = (asset) => {
-    if (category && category !== 'All' && asset.category !== category) return false;
+  return (asset) => {
+    if (state.category && state.category !== 'All' && asset.category !== state.category) return false;
     if (!terms.length) return true;
     const haystack = `${asset.title} ${asset.category}`.toLowerCase();
     if (state.match === 'all') return terms.every((t) => haystack.includes(t));
     if (state.match === 'exact') return haystack.includes(term);
     return terms.some((t) => haystack.includes(t)); // any
   };
+}
 
-  const visible = assets.filter(matches);
+function render(block, assets, state, ctx) {
+  const visible = assets.filter(buildMatcher(state));
   block.innerHTML = '';
 
   if (!visible.length) {
@@ -159,16 +174,30 @@ function render(block, assets, state) {
 
     const header = document.createElement('div');
     header.className = 'asset-grid-section-header';
+
+    const catSelect = document.createElement('input');
+    catSelect.type = 'checkbox';
+    catSelect.className = 'asset-grid-section-select';
+    catSelect.setAttribute('aria-label', `Select all in ${cat}`);
+    const selectedCount = items.filter((a) => ctx.selected.has(a.url)).length;
+    catSelect.checked = selectedCount === items.length;
+    catSelect.indeterminate = selectedCount > 0 && selectedCount < items.length;
+    catSelect.addEventListener('change', () => {
+      items.forEach((a) => ctx.toggle(a, catSelect.checked, true));
+      ctx.flush();
+      render(block, assets, state, ctx);
+    });
+
     const h2 = document.createElement('h2');
     h2.textContent = cat;
     const count = document.createElement('p');
     count.className = 'asset-grid-section-count';
     count.textContent = `${items.length} Asset${items.length === 1 ? '' : 's'}`;
-    header.append(h2, count);
+    header.append(catSelect, h2, count);
 
     const ul = document.createElement('ul');
     ul.className = 'asset-grid-list';
-    items.forEach((asset) => ul.append(buildCard(asset)));
+    items.forEach((asset) => ul.append(buildCard(asset, ctx)));
 
     section.append(header, ul);
     block.append(section);
@@ -200,7 +229,25 @@ export default async function decorate(block) {
     return;
   }
 
-  render(block, assets, state);
+  // Shared selection state; keyed by asset url. Selection survives re-render.
+  const selected = new Map();
+  const announceSelection = () => {
+    document.dispatchEvent(new CustomEvent(SELECTION_EVENT, {
+      detail: { assets: [...selected.values()] },
+    }));
+  };
+  const ctx = {
+    selected,
+    toggle(asset, on, defer = false) {
+      if (on) selected.set(asset.url, asset);
+      else selected.delete(asset.url);
+      if (!defer) announceSelection();
+    },
+    flush: announceSelection,
+  };
+  window.pressKitSelection = ctx;
+
+  render(block, assets, state, ctx);
 
   // announce categories + counts so filters and header can populate
   const categories = [...groupByCategory(assets)].map(([name, items]) => ({
@@ -213,6 +260,20 @@ export default async function decorate(block) {
 
   document.addEventListener(FILTER_EVENT, (e) => {
     Object.assign(state, e.detail);
-    render(block, assets, state);
+    render(block, assets, state, ctx);
+  });
+
+  // let the download bar request a full clear of selection
+  document.addEventListener('pk-selection-clear', () => {
+    selected.clear();
+    announceSelection();
+    render(block, assets, state, ctx);
+  });
+
+  // select all currently-visible (filtered) assets
+  document.addEventListener('pk-select-all-visible', () => {
+    assets.filter(buildMatcher(state)).forEach((a) => selected.set(a.url, a));
+    announceSelection();
+    render(block, assets, state, ctx);
   });
 }

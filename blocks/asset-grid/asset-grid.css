@@ -21,6 +21,15 @@
   border-bottom: 1px solid var(--pk-border);
 }
 
+.asset-grid-section-select {
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pk-dark-green);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
 .asset-grid-section-header h2 {
   margin: 0;
   font-family: Circular-Medium, arial, 'Trebuchet MS', sans-serif;
@@ -79,6 +88,7 @@
 }
 
 .asset-grid .asset-card-thumbnail {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -90,6 +100,29 @@
 
 .asset-grid .asset-card-link:hover .asset-card-thumbnail {
   box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+.asset-grid .asset-card-select {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pk-dark-green);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.asset-grid .asset-card-thumbnail:hover .asset-card-select,
+.asset-grid .asset-card.is-selected .asset-card-select {
+  opacity: 1;
+}
+
+.asset-grid .asset-card.is-selected .asset-card-thumbnail {
+  outline: 2px solid var(--pk-dark-green);
+  outline-offset: -2px;
 }
 
 .asset-grid .asset-card-thumbnail img {
