@@ -1,0 +1,124 @@
+.download-assets.block {
+  --pk-bar-bg: rgb(26 42 74);
+
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  background-color: var(--pk-bar-bg);
+  color: #fff;
+  font-family: Circular-Book, arial, 'Trebuchet MS', sans-serif;
+  font-size: 15px;
+  box-shadow: 0 -2px 12px rgb(0 0 0 / 20%);
+  transform: translateY(0);
+  transition: transform 0.25s ease;
+}
+
+.download-assets.block.is-hidden {
+  transform: translateY(110%);
+  pointer-events: none;
+}
+
+.download-assets .download-assets-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.download-assets .download-assets-count {
+  font-family: Circular-Medium, arial, 'Trebuchet MS', sans-serif;
+}
+
+.download-assets .download-assets-select-label {
+  color: rgb(255 255 255 / 70%);
+}
+
+.download-assets .download-assets-link {
+  background: none;
+  border: none;
+  color: #fff;
+  font: inherit;
+  font-family: Circular-Medium, arial, 'Trebuchet MS', sans-serif;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+}
+
+.download-assets .download-assets-link:hover {
+  text-decoration: underline;
+}
+
+.download-assets .download-assets-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.download-assets .download-assets-status {
+  color: rgb(255 255 255 / 80%);
+  font-size: 14px;
+}
+
+.download-assets .download-assets-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: #fff;
+  color: var(--pk-bar-bg);
+  border: none;
+  border-radius: 4px;
+  padding: 10px 18px;
+  font: inherit;
+  font-family: Circular-Medium, arial, 'Trebuchet MS', sans-serif;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.download-assets .download-assets-download:hover {
+  opacity: 0.9;
+}
+
+.download-assets .download-assets-download:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.download-assets .download-assets-icon {
+  width: 16px;
+  height: 16px;
+  background-color: currentcolor;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3v10m0 0l-4-4m4 4l4-4M5 21h14"/></svg>') no-repeat center / contain;
+  mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>');
+}
+
+.download-assets.is-busy .download-assets-icon {
+  animation: download-assets-pulse 0.8s ease-in-out infinite;
+}
+
+@keyframes download-assets-pulse {
+  0%, 100% { opacity: 1; }
+
+  50% { opacity: 0.4; }
+}
+
+.download-assets .download-assets-close {
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+  opacity: 0.8;
+}
+
+.download-assets .download-assets-close:hover {
+  opacity: 1;
+}
